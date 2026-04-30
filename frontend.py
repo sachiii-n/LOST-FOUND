@@ -1,177 +1,199 @@
-from email import header
 import sys
-from PyQt5.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout,
-    QTableWidget, QTableWidgetItem, QLineEdit,
-    QComboBox, QLabel, QDialog, QPushButton,QSizePolicy)
-
+from pathlib import Path
+from PyQt5.QtWidgets import *
+from PyQt5.QtGui import QFont, QColor
 from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QColor
+from PyQt5.QtWidgets import QHeaderView
 
-# TEMP DATA (replace with DB later)
-items_data = [
-    {"title": "Wallet", "category": "wallets", "type": "Lost", "description": "Black leather wallet", "email": "user1@gmail.com"},
-    {"title": "Phone", "category": "electronics", "type": "Found", "description": "iPhone near library", "email": "user2@gmail.com"},
-    {"title": "Bag", "category": "bags", "type": "Lost", "description": "Blue backpack", "email": "user3@gmail.com"},
-]
+# ── Import backend ──────────────────────────
+BACKEND_DIR = Path(__file__).resolve().parent / "backend"
+sys.path.insert(0, str(BACKEND_DIR))
+
+import operations
+
+# ── Load data from backend ──────────────────
+def load_items():
+    items = []
+    
+    # Load lost items
+    lost_items = operations.get_lost_items()
+    for item in lost_items:
+        items.append({
+            "id": item.id,
+            "title": item.title,
+            "category": "Lost",
+            "location": "",
+            "status": "Lost",
+            "email": item.contact,
+        })
+    
+    # Load found items
+    found_items = operations.get_found_items()
+    for item in found_items:
+        items.append({
+            "id": item.id,
+            "title": item.title,
+            "category": "Found",
+            "location": "",
+            "status": "Found",
+            "email": item.contact,
+        })
+    
+    return items
+
+items = load_items()
 
 
-# ---------------- DETAIL WINDOW ----------------
-class DetailDialog(QDialog):
+# ── Detail Popup Window ─────────────────────
+# This opens when you double-click a row
+class DetailWindow(QDialog):
+
     def __init__(self, item):
         super().__init__()
         self.setWindowTitle("Item Details")
-        self.setGeometry(200, 200, 300, 250)
+        self.setFixedWidth(400)
 
-        #changes
+        # Layout — arranges widgets top to bottom
         layout = QVBoxLayout()
 
-        layout.addWidget(self.search_bar)
-        layout.addWidget(self.category_filter)
-        layout.addWidget(self.table)
+        # Show each field as a simple label
+        layout.addWidget(QLabel("Title:       " + item["title"]))
+        layout.addWidget(QLabel("Category:    " + item["category"]))
+        layout.addWidget(QLabel("Location:    " + item["location"]))
+        layout.addWidget(QLabel("Status:      " + item["status"]))
+        layout.addWidget(QLabel("Email:       " + item["contact"]))
 
-        layout.setStretch(0, 0)  # search bar (small)
-        layout.setStretch(1, 0)  # filter (small)
-        layout.setStretch(2, 1)  # table (takes all space)
+        # Close button
+        close_button = QPushButton("Close")
+        close_button.clicked.connect(self.close)
+        layout.addWidget(close_button)
 
-        close_btn = QPushButton("Close")
-        close_btn.clicked.connect(self.close)
-
-        layout.addWidget(close_btn)
         self.setLayout(layout)
 
 
-# ---------------- MAIN WINDOW ----------------
+# ── Main Window ─────────────────────────────
 class MainWindow(QMainWindow):
+
     def __init__(self):
         super().__init__()
-
         self.setWindowTitle("Lost & Found")
-        self.setGeometry(100, 100, 700, 450)
+        self.setMinimumSize(800, 500)
 
-        self.all_items = items_data
+        # Central widget — every QMainWindow needs one
+        central = QWidget()
+        self.setCentralWidget(central)
 
-        # MAIN WIDGET
-        central_widget = QWidget()
-        self.setCentralWidget(central_widget)
-
+        # Main layout — everything stacks top to bottom
         layout = QVBoxLayout()
+        central.setLayout(layout)
 
-        # SEARCH BAR
+        # ── Page title ───────────────────────────
+        title = QLabel("Lost & Found")
+        title.setFont(QFont("Arial", 28, QFont.Bold))
+        title.setAlignment(Qt.AlignCenter)
+        layout.addWidget(title)
+
+        # ── Search bar ──────────────────────────
         self.search_bar = QLineEdit()
-        self.search_bar.setPlaceholderText("Search...")
-        self.search_bar.textChanged.connect(self.filter_items)
-
-        # CATEGORY FILTER
-        self.category_filter = QComboBox()
-        self.category_filter.addItems(["All", "wallets", "stationary", "electronics", "bags"])
-        self.category_filter.currentTextChanged.connect(self.filter_items)
-
-        # TABLE
-        self.table = QTableWidget()
-
-        self.table.setColumnCount(5)
-        self.table.setHorizontalHeaderLabels(["Title", "Category", "Type", "Description", "Email"])
-        self.table.cellDoubleClicked.connect(self.open_detail)
-        #  Make table responsive
-        self.table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-
-        header = self.table.horizontalHeader()
-        header.setStretchLastSection(True)
-        header.setSectionResizeMode(header.Stretch)
-        
-        #changes
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.horizontalHeader().setSectionResizeMode(
-        self.table.horizontalHeader().Stretch
-)
-
+        self.search_bar.setFont(QFont("Helvetica", 11))
+        self.search_bar.setPlaceholderText("Search by title or location...")
+        self.search_bar.textChanged.connect(self.filter_table)
         layout.addWidget(self.search_bar)
-        layout.addWidget(self.category_filter)
+
+        # ── Category dropdown ───────────────────
+        self.category_dropdown = QComboBox()
+        self.category_dropdown.setFont(QFont("Helvetica", 11))
+        self.category_dropdown.addItems(["All", "Accessories", "Bags", "Cards", "Electronics", "Other"])
+        self.category_dropdown.currentTextChanged.connect(self.filter_table)
+        layout.addWidget(self.category_dropdown)
+
+        # ── Status dropdown ─────────────────────
+        self.status_dropdown = QComboBox()
+        self.status_dropdown.setFont(QFont("Helvetica", 11))
+        self.status_dropdown.addItems(["All Status", "Lost", "Found"])
+        self.status_dropdown.currentTextChanged.connect(self.filter_table)
+        layout.addWidget(self.status_dropdown)
+
+        # ── Table ───────────────────────────────
+        self.table = QTableWidget()
+        self.table.setFont(QFont("Helvetica", 11))
+        self.table.setColumnCount(5)
+        self.table.setHorizontalHeaderLabels(["Title", "Category", "Location", "Status", "Contact"])
+        
+        # Set proportional column sizing
+        header = self.table.horizontalHeader()
+        header.setFont(QFont("Helvetica", 11, QFont.Bold))
+        header.setSectionResizeMode(0, QHeaderView.Stretch)  # Title — flexible
+        header.setSectionResizeMode(1, QHeaderView.ResizeToContents)  # Category
+        header.setSectionResizeMode(2, QHeaderView.ResizeToContents)  # Location
+        header.setSectionResizeMode(3, QHeaderView.ResizeToContents)  # Status
+        header.setSectionResizeMode(4, QHeaderView.Stretch)  # Email — flexible
+        
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)   # read only
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)  # select full row
+        self.table.verticalHeader().setVisible(False)
+        self.table.cellDoubleClicked.connect(self.open_detail)
         layout.addWidget(self.table)
-        layout.setStretch(0, 0)
-        layout.setStretch(1, 0)
-        layout.setStretch(2, 1)
 
-        central_widget.setLayout(layout)
+        # Fill the table with all items on startup
+        self.fill_table(items)
 
-        self.apply_theme()
-        self.load_data(self.all_items)
+    # ── Fill table with a list of items ────────
+    def fill_table(self, data):
+        self.table.setRowCount(0)  # clear table first
 
-    # THEME (ORANGE + BLACK)
-    def apply_theme(self):
-        self.setStyleSheet("""
-            QMainWindow {
-                background-color: #000000;
-                color: white;
-            }
-            QLineEdit, QComboBox {
-                background-color: #1a1a1a;
-                color: white;
-                border: 1px solid orange;
-                padding: 5px;
-            }
-            QTableWidget {
-                background-color: #111;
-                color: white;
-                gridline-color: orange;
-            }
-            QHeaderView::section {
-                background-color: orange;
-                color: black;
-                font-weight: bold;
-            }
-        """)
+        for row, item in enumerate(data):
+            self.table.insertRow(row)
 
-    # LOAD DATA INTO TABLE
-    def load_data(self, items):
-        self.table.setRowCount(len(items))
-
-        for row, item in enumerate(items):
+            # Put each value into the right column
             self.table.setItem(row, 0, QTableWidgetItem(item["title"]))
             self.table.setItem(row, 1, QTableWidgetItem(item["category"]))
-
-            # TYPE WITH COLOR
-            type_item = QTableWidgetItem(item["type"])
-            if item["type"] == "Lost":
-                type_item.setForeground(QColor("red"))
-            else:
-                type_item.setForeground(QColor("green"))
-
-            self.table.setItem(row, 2, type_item)
-            self.table.setItem(row, 3, QTableWidgetItem(item["description"]))
+            self.table.setItem(row, 2, QTableWidgetItem(item["location"]))
+            self.table.setItem(row, 3, QTableWidgetItem(item["status"]))
             self.table.setItem(row, 4, QTableWidgetItem(item["email"]))
 
-    # FILTER FUNCTION
-    def filter_items(self):
-        keyword = self.search_bar.text().lower()
-        category = self.category_filter.currentText()
+            # Store the item id invisibly in column 0 for later lookup
+            self.table.item(row, 0).setData(Qt.UserRole, item["id"])
 
+            # Colour the status cell — orange for Lost, green for Found
+            if item["status"] == "Lost":
+                self.table.item(row, 3).setForeground(QColor("orange"))
+            else:
+                self.table.item(row, 3).setForeground(QColor("green"))
+
+    # ── Filter table based on search + dropdowns
+    def filter_table(self):
+        keyword  = self.search_bar.text().lower()
+        category = self.category_dropdown.currentText()
+        status   = self.status_dropdown.currentText()
+
+        # Go through every item and keep only the ones that match
         filtered = []
+        for item in items:
+            if keyword and keyword not in item["title"].lower() and keyword not in item["location"].lower():
+                continue
+            if category != "All" and item["category"] != category:
+                continue
+            if status != "All Status" and item["status"] != status:
+                continue
+            filtered.append(item)
 
-        for item in self.all_items:
-            if (keyword in item["title"].lower() or
-                keyword in item["description"].lower() or
-                keyword in item["email"].lower()):
+        self.fill_table(filtered)
 
-                if category == "All" or item["category"] == category:
-                    filtered.append(item)
-
-        self.load_data(filtered)
-
-    # OPEN DETAIL WINDOW
+    # ── Open detail popup on double-click ──────
     def open_detail(self, row, column):
-        title = self.table.item(row, 0).text()
+        # Get the hidden item id from column 0
+        item_id = self.table.item(row, 0).data(Qt.UserRole)
 
-        for item in self.all_items:
-            if item["title"] == title:
-                dialog = DetailDialog(item)
-                dialog.exec_()
+        # Find the matching item from our list
+        for item in items:
+            if item["id"] == item_id:
+                popup = DetailWindow(item)
+                popup.exec_()   # show the popup and wait
 
 
-# ---------------- RUN APP ----------------
-if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    window = MainWindow()
-    window.showMaximized()
-    sys.exit(app.exec_())
+# ── Start the app ───────────────────────────
+app = QApplication(sys.argv)
+window = MainWindow()
+window.show()
+sys.exit(app.exec_())
