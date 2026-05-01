@@ -5,7 +5,7 @@ matcher = ItemMatcher(threshold=15)
 
 # 2. Simulate the database of found items
 mock_database = [
-    {'id': 101, 'image_path': 'Bottle1.jpg', 'name': 'Bottle1'},
+    {'id': 101, 'image_path': 'Bottle2.jpg', 'name': 'Bottle2'},
     {'id': 102, 'image_path': 'Bottle3.jpg', 'name': 'Bottle3'}
 ]
 

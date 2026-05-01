@@ -9,6 +9,9 @@ class ItemMatcher:
 
     def get_image_hash(self, image_path):
         """Generates a perceptual hash for an image."""
+        if not os.path.exists(image_path):
+            print(f"Image not found: {image_path}")
+            return None
         try:
             img = Image.open(image_path)
             return imagehash.average_hash(img)
