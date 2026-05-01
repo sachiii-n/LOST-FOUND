@@ -22,9 +22,9 @@ def load_items():
             "id": item.id,
             "title": item.title,
             "category": "Lost",
-            "location": "",
+            "location": item.location or "",
             "status": "Lost",
-            "email": item.contact,
+            "contact": item.contact,
         })
     
     # Load found items
@@ -34,15 +34,12 @@ def load_items():
             "id": item.id,
             "title": item.title,
             "category": "Found",
-            "location": "",
+            "location": item.location or "",
             "status": "Found",
-            "email": item.contact,
+            "contact": item.contact,
         })
     
     return items
-
-items = load_items()
-
 
 # ── Detail Popup Window ─────────────────────
 # This opens when you double-click a row
@@ -61,7 +58,7 @@ class DetailWindow(QDialog):
         layout.addWidget(QLabel("Category:    " + item["category"]))
         layout.addWidget(QLabel("Location:    " + item["location"]))
         layout.addWidget(QLabel("Status:      " + item["status"]))
-        layout.addWidget(QLabel("Email:       " + item["contact"]))
+        layout.addWidget(QLabel("Contact:     " + item["contact"]))
 
         # Close button
         close_button = QPushButton("Close")
@@ -69,6 +66,85 @@ class DetailWindow(QDialog):
         layout.addWidget(close_button)
 
         self.setLayout(layout)
+
+
+# ── Post Item Popup Window ──────────────────
+# This opens when you click "Post Item" button
+class PostItemWindow(QDialog):
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Post Lost/Found Item")
+        self.setFixedWidth(400)
+
+        layout = QVBoxLayout()
+
+        # Title input
+        layout.addWidget(QLabel("Item Title:"))
+        self.title_input = QLineEdit()
+        self.title_input.setPlaceholderText("e.g., Black Wallet")
+        layout.addWidget(self.title_input)
+
+        # Description input
+        layout.addWidget(QLabel("Description:"))
+        self.desc_input = QTextEdit()
+        self.desc_input.setPlaceholderText("Describe the item...")
+        self.desc_input.setFixedHeight(80)
+        layout.addWidget(self.desc_input)
+
+        # Status dropdown
+        layout.addWidget(QLabel("Status:"))
+        self.status_combo = QComboBox()
+        self.status_combo.addItems(["Lost", "Found"])
+        layout.addWidget(self.status_combo)
+
+        # Location input
+        layout.addWidget(QLabel("Location:"))
+        self.location_input = QLineEdit()
+        self.location_input.setPlaceholderText("e.g., Library")
+        layout.addWidget(self.location_input)
+
+        # Contact input
+        layout.addWidget(QLabel("Contact:"))
+        self.contact_input = QLineEdit()
+        self.contact_input.setPlaceholderText("phone or email")
+        layout.addWidget(self.contact_input)
+
+        # Buttons
+        btn_layout = QHBoxLayout()
+        
+        save_btn = QPushButton("Post Item")
+        save_btn.clicked.connect(self.save_item)
+        btn_layout.addWidget(save_btn)
+        
+        cancel_btn = QPushButton("Cancel")
+        cancel_btn.clicked.connect(self.close)
+        btn_layout.addWidget(cancel_btn)
+        
+        layout.addLayout(btn_layout)
+        self.setLayout(layout)
+
+    def save_item(self):
+        title = self.title_input.text().strip()
+        desc = self.desc_input.toPlainText().strip()
+        status = self.status_combo.currentText()
+        location = self.location_input.text().strip()
+        contact = self.contact_input.text().strip()
+
+        if not title or not desc or not location or not contact:
+            QMessageBox.warning(self, "Missing Fields", "Please fill in all fields.")
+            return
+
+        try:
+            if status == "Lost":
+                operations.add_lost_item(title, desc, contact, location)
+            else:
+                operations.add_found_item(title, desc, contact, location)
+            
+            QMessageBox.information(self, "Success", "Item posted successfully!")
+            self.close()
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Failed to post item: {str(e)}")
 
 
 # ── Main Window ─────────────────────────────
@@ -87,11 +163,23 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout()
         central.setLayout(layout)
 
-        # ── Page title ───────────────────────────
+        # ── Header with title and post button ────
+        header_layout = QHBoxLayout()
+        
         title = QLabel("Lost & Found")
         title.setFont(QFont("Arial", 28, QFont.Bold))
-        title.setAlignment(Qt.AlignCenter)
-        layout.addWidget(title)
+        header_layout.addWidget(title)
+        
+        header_layout.addStretch()
+        
+        post_btn = QPushButton("+ Post Item")
+        post_btn.setFont(QFont("Helvetica", 11, QFont.Bold))
+        post_btn.setFixedHeight(40)
+        post_btn.setFixedWidth(120)
+        post_btn.clicked.connect(self.open_post_dialog)
+        header_layout.addWidget(post_btn)
+        
+        layout.addLayout(header_layout)
 
         # ── Search bar ──────────────────────────
         self.search_bar = QLineEdit()
@@ -127,7 +215,7 @@ class MainWindow(QMainWindow):
         header.setSectionResizeMode(1, QHeaderView.ResizeToContents)  # Category
         header.setSectionResizeMode(2, QHeaderView.ResizeToContents)  # Location
         header.setSectionResizeMode(3, QHeaderView.ResizeToContents)  # Status
-        header.setSectionResizeMode(4, QHeaderView.Stretch)  # Email — flexible
+        header.setSectionResizeMode(4, QHeaderView.Stretch)  # Contact — flexible
         
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)   # read only
         self.table.setSelectionBehavior(QTableWidget.SelectRows)  # select full row
@@ -135,8 +223,9 @@ class MainWindow(QMainWindow):
         self.table.cellDoubleClicked.connect(self.open_detail)
         layout.addWidget(self.table)
 
-        # Fill the table with all items on startup
-        self.fill_table(items)
+        # Load the table with live database items on startup
+        self.items = []
+        self.refresh_items()
 
     # ── Fill table with a list of items ────────
     def fill_table(self, data):
@@ -150,8 +239,7 @@ class MainWindow(QMainWindow):
             self.table.setItem(row, 1, QTableWidgetItem(item["category"]))
             self.table.setItem(row, 2, QTableWidgetItem(item["location"]))
             self.table.setItem(row, 3, QTableWidgetItem(item["status"]))
-            self.table.setItem(row, 4, QTableWidgetItem(item["email"]))
-
+            self.table.setItem(row, 4, QTableWidgetItem(item["contact"]))
             # Store the item id invisibly in column 0 for later lookup
             self.table.item(row, 0).setData(Qt.UserRole, item["id"])
 
@@ -169,7 +257,7 @@ class MainWindow(QMainWindow):
 
         # Go through every item and keep only the ones that match
         filtered = []
-        for item in items:
+        for item in self.items:
             if keyword and keyword not in item["title"].lower() and keyword not in item["location"].lower():
                 continue
             if category != "All" and item["category"] != category:
@@ -186,10 +274,22 @@ class MainWindow(QMainWindow):
         item_id = self.table.item(row, 0).data(Qt.UserRole)
 
         # Find the matching item from our list
-        for item in items:
+        for item in self.items:
             if item["id"] == item_id:
                 popup = DetailWindow(item)
                 popup.exec_()   # show the popup and wait
+
+    # ── Open post item dialog ──────────────────
+    def open_post_dialog(self):
+        dialog = PostItemWindow(self)
+        dialog.exec_()
+        # Refresh items after posting
+        self.refresh_items()
+
+    # ── Refresh items from backend ─────────────
+    def refresh_items(self):
+        self.items = load_items()
+        self.filter_table()  # Re-apply filters to show updated data
 
 
 # ── Start the app ───────────────────────────
