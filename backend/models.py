@@ -1,5 +1,8 @@
 from sqlalchemy import Column, Integer, String
-from database import Base
+try:
+    from .database import Base
+except ImportError:
+    from database import Base
 
 
 # -------------------------
@@ -24,6 +27,9 @@ class LostItem(Base):
     description = Column(String)
     contact = Column(String)
     location = Column(String)
+    category = Column(String)
+    image_path = Column(String)
+    status = Column(String, default="active")
 
 
 # -------------------------
@@ -37,3 +43,6 @@ class FoundItem(Base):
     description = Column(String)
     contact = Column(String)
     location = Column(String)
+    category = Column(String)
+    image_path = Column(String)
+    status = Column(String, default="active")

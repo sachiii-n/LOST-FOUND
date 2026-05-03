@@ -46,8 +46,9 @@ def main():
             desc = input("Enter description: ")
             contact = input("Enter contact: ")
             location = input("Enter location: ")
+            category = input("Enter category: ")
 
-            add_lost_item(title, desc, contact, location)
+            add_lost_item(title, desc, contact, location, category)
             print("Lost item added!")
 
         elif choice == "4":
@@ -55,8 +56,9 @@ def main():
             desc = input("Enter description: ")
             contact = input("Enter contact: ")
             location = input("Enter location: ")
+            category = input("Enter category: ")
 
-            add_found_item(title, desc, contact, location)
+            add_found_item(title, desc, contact, location, category)
             print("Found item added!")
 
         elif choice == "5":
